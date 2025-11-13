@@ -123,8 +123,8 @@ static Z_INLINE zuint16 read_16bit(M6502 *object, zuint16 address)
 
 static Z_INLINE void push_16bit(M6502 *object, zuint16 value)
 	{
-	WRITE_8(Z_6502_ADDRESS_STACK | S, value >> 8);
-	WRITE_8(Z_6502_ADDRESS_STACK | (zuint8)(S - 1), value);
+	WRITE_8(Z_6502_ADDRESS_STACK + S, value >> 8);
+	WRITE_8(Z_6502_ADDRESS_STACK + (zuint8)(S - 1), value);
 	S -= 2;
 	}
 
@@ -132,8 +132,8 @@ static Z_INLINE void push_16bit(M6502 *object, zuint16 value)
 static Z_INLINE zuint16 pop_16bit(M6502 *object)
 	{
 	zuint16 result = (zuint16)
-	(	    READ_8(Z_6502_ADDRESS_STACK | (zuint8)(S + 1)) |
-	 (((zuint16)READ_8(Z_6502_ADDRESS_STACK | (zuint8)(S + 2))) << 8));
+	(	    READ_8(Z_6502_ADDRESS_STACK + (zuint8)(S + 1)) |
+	 (((zuint16)READ_8(Z_6502_ADDRESS_STACK + (zuint8)(S + 2))) << 8));
 
 	S += 2;
 	return result;
@@ -505,7 +505,7 @@ INSTRUCTION(bit_Q)
 	zuint8 v = READ_Q;
 
 	P =	(P & ~(NP | VP | ZP))
-		| (v & (NP | VP)); /* TODO: Check if this is correct. */
+		| (v & (NP | VP)); /* Copy bits 7 (N) and 6 (V) from memory to flags. */
 
 	if (!(v & A)) P |= ZP;
 	return EA_CYCLES;
@@ -837,7 +837,7 @@ CPU_6502_API zusize m6502_run(M6502 *object, zusize cycles)
 			{
 			NMI = FALSE;		/* Clear the NMI pulse.				       */
 			P &= ~BP;
-			PUSH_16(PC);		/* Save return addres in the stack.		       */
+			PUSH_16(PC);		/* Save return address in the stack.		       */
 			PUSH_8(P);		/* Save current status in the stack.		       */
 			PC = READ_POINTER(NMI); /* Make PC point to the NMI routine.		       */
 			P |= IP;		/* Disable interrupts to don't bother the NMI routine. */
