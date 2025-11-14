@@ -102,6 +102,7 @@ static Z_INLINE zuint16 read_16bit(M6502 *object, zuint16 address)
 
 #define NP 128
 #define VP  64
+#define UP  32  /* Unused flag (bit 5) - always 1 when pushed to stack */
 #define BP  16
 #define DP   8
 #define IP   4
@@ -479,9 +480,9 @@ INSTRUCTION(tya) {PC++; A = Y; SET_P_NZ(A); return 2;}
 INSTRUCTION(tsx) {PC++; X = S; SET_P_NZ(X);	return 2;}
 INSTRUCTION(txs) {PC++; S = X;			return 2;}
 INSTRUCTION(pha) {PC++; PUSH_8(A);		return 3;}
-INSTRUCTION(php) {PC++; PUSH_8(P);		return 3;}
+INSTRUCTION(php) {PC++; PUSH_8(P | BP | UP);	return 3;}
 INSTRUCTION(pla) {PC++; A = POP_8; SET_P_NZ(A); return 4;}
-INSTRUCTION(plp) {PC++; P = POP_8;		return 4;}
+INSTRUCTION(plp) {PC++; P = (POP_8 & ~BP) | UP;	return 4;}
 
 
 /* MARK: - Instructions: Logical
@@ -531,7 +532,7 @@ INSTRUCTION(cpy_Q) {COMPARE(Y, Q)}
 
 INSTRUCTION(adc_J)
 	{
-	zuint8 v = READ_J, c = P & CP;
+	zuint8 v = READ_J, c = (P & CP) ? 1 : 0;
 
 	if (P & DP)
 		{
@@ -568,7 +569,7 @@ INSTRUCTION(adc_J)
 
 INSTRUCTION(sbc_J)
 	{
-	zuint8 v = READ_J, c = !(P & CP);
+	zuint8 v = READ_J, c = (P & CP) ? 0 : 1;
 	zuint  t = A - v - c;
 
 	if (P & DP)
@@ -750,15 +751,15 @@ INSTRUCTION(sei) {PC++; P |=  IP; return 2;}
 |  brk	       <  00  >  .....1..  7	   |
 '-----------------------------------------*/
 
-INSTRUCTION(nop) {PC++;			  return 2;}
-INSTRUCTION(rti) {P = POP_8; PC = POP_16; return 6;}
+INSTRUCTION(nop) {PC++;					    return 2;}
+INSTRUCTION(rti) {P = (POP_8 & ~BP) | UP; PC = POP_16; return 6;}
 
 
 INSTRUCTION(brk)
 	{
 	READ_8 (PC + 1); /* BRK padding byte, ignored but the access is emulated */
 	PUSH_16(PC + 2);
-	PUSH_8(P | BP);
+	PUSH_8(P | BP | UP);
 	P |=  BP | IP;
 	PC = READ_POINTER(BRK);
 	return 7;
@@ -838,7 +839,7 @@ CPU_6502_API zusize m6502_run(M6502 *object, zusize cycles)
 			NMI = FALSE;		/* Clear the NMI pulse.				       */
 			P &= ~BP;
 			PUSH_16(PC);		/* Save return addres in the stack.		       */
-			PUSH_8(P);		/* Save current status in the stack.		       */
+			PUSH_8(P | UP);		/* Save current status in the stack.		       */
 			PC = READ_POINTER(NMI); /* Make PC point to the NMI routine.		       */
 			P |= IP;		/* Disable interrupts to don't bother the NMI routine. */
 			CYCLES += 7;		/* Accepting a NMI consumes 7 ticks.		       */
@@ -852,7 +853,7 @@ CPU_6502_API zusize m6502_run(M6502 *object, zusize cycles)
 			{
 			P &= ~BP;
 			PUSH_16(PC);
-			PUSH_8(P);
+			PUSH_8(P | UP);
 			PC = READ_POINTER(IRQ);
 			P |= IP;
 			CYCLES += 7;
